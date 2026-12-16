@@ -65,7 +65,16 @@ class NewsletterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sync.download(FILE)
 
-    def test_archive_reuse_updates_and_failed_import(self):
+    def test_weekly_dates(self):
+        self.assertEqual(sync.issue_metadata('Weekly 2027-02-05.pdf', 'mul'),
+                         dict(date='2027-02-05', issue=None, language='mul', weekly=True))
+        self.assertEqual(sync.issue_metadata('Hebdo 2028-02-29 [FR].pdf', 'mul'),
+                         dict(date='2028-02-29', issue=None, language='fr', weekly=True))
+        for bad in ['Weekly 2027-02-29.pdf', 'Weekly 2027-02.pdf', 'Hebdo 2027-13-01.pdf']:
+            with self.assertRaises(ValueError):
+                sync.issue_metadata(bad, 'mul')
+
+    def test_public_folder_reuse_updates_and_failed_import(self):
         writer = PdfWriter()
         writer.add_blank_page(width=100, height=100)
         stream = io.BytesIO()
@@ -81,13 +90,13 @@ class NewsletterTests(unittest.TestCase):
             (root / 'data/pdf_text.json').write_text(json.dumps({'/existing.pdf': {'passages': []}}))
 
             def render(command, **kwargs):
-                Path(command[-1] + '.jpg').write_bytes(b'test-thumbnail')
+                Path(command[-1] + '.jpg').write_bytes(Path(command[-2]).read_bytes())
 
             with patch.object(sync, 'ROOT', root), patch('sys.argv', ['sync_newsletters.py']), \
                  patch.object(sync, 'fetch', side_effect=lambda url: folder_html(items).encode()), \
                  patch.object(sync, 'download', return_value=pdf) as download, \
                  patch.object(sync.subprocess, 'run', side_effect=render), \
-                 patch.object(sync, 'extract', return_value=dict(passages=[dict(text='school fixture', anchor='page=1')], links=[])):
+                 patch.object(sync, 'extract', return_value=dict(passages=[dict(text='school fixture', anchor='page=1')], links=[])) as extract:
                 sync.main()
                 first = json.loads((root / 'data/newsletters.json').read_text())[0]
                 self.assertEqual(first['date'], '2026-02-01')
@@ -100,16 +109,38 @@ class NewsletterTests(unittest.TestCase):
                 items[0]['modified'] = 3000
                 sync.main()
                 self.assertEqual(download.call_count, 2)
-                # Fresh checkout with only the cache still retains missing Drive issues.
-                for path in (root / 'static').rglob('*.pdf'):
-                    path.unlink()
-                (root / 'data/newsletters.json').unlink()
-                items[:] = [dict(id='newPublicNewsletter', name='NL2 Mars 2026.pdf', size=len(pdf))]
+                # Weekly issues sort by day alongside monthly issues.
+                weekly = dict(id='oldWeeklyFile123', name='Weekly 2026-02-05.pdf', size=len(pdf))
+                items.extend([weekly, dict(id='newPublicNewsletter', name='NL2 Mars 2026.pdf', size=len(pdf))])
                 sync.main()
                 records = json.loads((root / 'data/newsletters.json').read_text())
-                self.assertEqual({r['id'] for r in records}, {FILE, 'newPublicNewsletter'})
-                self.assertTrue((root / 'static' / first['url'].lstrip('/')).exists())
-                self.assertIn('/existing.pdf', json.loads((root / 'data/pdf_text.json').read_text()))
+                self.assertEqual([r['date'] for r in records], ['2026-03-01', '2026-02-05', '2026-02-01'])
+                record = records[1]
+                path = root / 'static' / record['url'].lstrip('/')
+                thumbnail = root / 'static' / record['thumbnail'].lstrip('/')
+                # A correction can preserve both the timestamp and file size.
+                corrected = pdf.replace(b'100', b'101')
+                self.assertNotEqual(corrected, pdf)
+                download.side_effect = lambda file_id: corrected if file_id == weekly['id'] else pdf
+                extract.return_value = dict(passages=[dict(text='corrected', anchor='page=1')], links=[])
+                extract.reset_mock()
+                with patch('sys.argv', ['sync_newsletters.py', '--refresh']):
+                    sync.main()
+                self.assertEqual(extract.call_count, 1)
+                self.assertEqual(path.read_bytes(), corrected)
+                self.assertEqual(thumbnail.read_bytes(), corrected)
+                texts = json.loads((root / 'data/pdf_text.json').read_text())
+                self.assertEqual(texts[record['url']]['passages'][0]['text'], 'corrected')
+                self.assertIn('/existing.pdf', texts)
+                # Replacement upload with the same filename but a new Drive ID.
+                weekly['id'] = 'newWeeklyFile123'
+                sync.main()
+                records = json.loads((root / 'data/newsletters.json').read_text())
+                self.assertEqual([r['id'] for r in records], ['newPublicNewsletter', weekly['id'], FILE])
+                self.assertFalse(path.exists())
+                self.assertFalse(thumbnail.exists())
+                self.assertNotIn(record['url'], json.loads((root / 'data/pdf_text.json').read_text()))
+                current = records[1]
                 original = {p.name: p.read_bytes() for p in (root / 'data').glob('*.json')}
                 items[:] = [dict(id='brokenNewsletter', name='No date.pdf')]
                 with self.assertRaises(ValueError):
@@ -118,11 +149,18 @@ class NewsletterTests(unittest.TestCase):
                 items[:] = []
                 with self.assertRaises(ValueError):
                     sync.main()
+                # Moving a weekly issue out of Public removes it even with a warm cache.
+                items[:] = [dict(id=FILE, name='NL1 Février 2026.pdf', modified=3000)]
+                sync.main()
+                for key in ('url', 'thumbnail'):
+                    self.assertFalse((root / 'static' / current[key].lstrip('/')).exists())
+                self.assertNotIn(current['url'], json.loads((root / 'data/pdf_text.json').read_text()))
+                self.assertEqual([r['id'] for r in json.loads((root / 'data/newsletters.json').read_text())], [FILE])
                 # Deliberate withdrawal removes an issue from catalogue and index.
                 config = json.loads((root / 'config/newsletters.json').read_text())
                 config['excluded_file_ids'] = [FILE]
                 (root / 'config/newsletters.json').write_text(json.dumps(config))
-                items[:] = [dict(id='newPublicNewsletter', name='NL2 Mars 2026.pdf', size=len(pdf))]
+                items.append(dict(id='newPublicNewsletter', name='NL2 Mars 2026.pdf', size=len(pdf)))
                 sync.main()
                 self.assertEqual(len(json.loads((root / 'data/newsletters.json').read_text())), 1)
                 self.assertNotIn(first['url'], json.loads((root / 'data/pdf_text.json').read_text()))

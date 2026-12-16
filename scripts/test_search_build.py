@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(prefix='efia-search-test-') as directory:
         shutil.copytree(ROOT / folder, site / folder)
     catalogue = site / 'data/newsletters.json'
     issues = json.loads(catalogue.read_text())
-    issues[0].update(date='2027-07-01', end_month=8)
+    issues = [dict(issues[0], date='2027-07-01', end_month=8, weekly=False, issue=6)]
     catalogue.write_text(json.dumps(issues))
     def page(language, name, body):
         (site / 'content' / language / (name + '.md')).write_text('+++\ntitle = "' + name + '"\n+++\n' + body)
@@ -64,6 +64,16 @@ with tempfile.TemporaryDirectory(prefix='efia-search-test-') as directory:
         assert '/en/documents/about/efia-flyer.pdf' not in urls
     assert any(p['url']=='/fr/search-test-french/' and p['language']=='fr' for p in en)
     assert any(p['url']=='/search-test-english/' and p['language']=='en' for p in fr)
+    issues.insert(0, dict(issues[0], date='2027-09-03', weekly=True, issue=None, end_month=None))
+    catalogue.write_text(json.dumps(issues))
+    en, fr = build()
+    for index, url, label, frequency in [
+        (en, '/school-life/news/', '3 September 2027', 'Weekly'),
+        (fr, '/fr/school-life/news/', '3 septembre 2027', 'Hebdomadaire'),
+    ]:
+        news = next(p for p in index if p['url'] == url)
+        assert sum(p['text'] == label for p in news['passages']) == 2, label
+        assert sum(frequency in p['text'] for p in news['passages']) == 2, frequency
     # Linking a legacy URL from a reachable page should index only its canonical PDF.
     with (site / 'content/en/about/team.md').open('a') as file:
         file.write('\n[Linked PDF](/efia-flyer.pdf?t=1#page=1)\n')

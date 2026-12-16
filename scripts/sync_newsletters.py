@@ -27,7 +27,6 @@ from pypdf import PdfReader
 from index_pdfs import ROOT, VERSION, extract
 
 PDF = 'application/pdf'
-FOLDER = 'application/vnd.google-apps.folder'
 ID = re.compile(r'^[\w-]{10,100}$')
 MONTHS = [
     ('january', 'janvier'), ('february', 'fevrier'), ('march', 'mars'),
@@ -43,7 +42,7 @@ MONTH_SPAN = re.compile(MONTH_NAME + r'(?:\s*[-–—]\s*' + MONTH_NAME + r')?')
 def parse_folder(html, folder_id):
     """Read Drive's initial listing; refuse truncated listings or changed formats.
 
-    Folders with 50+ children must be split into year folders. We intentionally
+    Keep fewer than 50 items in Public. We intentionally
     fail rather than silently miss issues when Drive paginates its public page.
     """
     match = re.search(r"window\['_DRIVE_ivd'\]\s*=\s*'((?:\\.|[^'\\])*)'", html)
@@ -54,7 +53,7 @@ def parse_folder(html, folder_id):
     if not isinstance(data, list) or len(data) < 4 or not isinstance(data[0], list):
         raise ValueError('Unrecognised Drive listing structure.')
     if len(data[0]) >= 50 or any(data[1:4]):
-        raise ValueError('Possibly paginated Drive folder; split it into year folders (under 50 items each).')
+        raise ValueError('Possibly paginated Drive folder; keep under 50 items in Public.')
     entries = []
     for item in data[0]:
         if not isinstance(item, list) or len(item) < 14 or not ID.fullmatch(str(item[0])):
@@ -120,6 +119,17 @@ def download(file_id):
 
 def issue_metadata(name, default_language):
     normalized = ''.join(c for c in unicodedata.normalize('NFKD', name.lower()) if not unicodedata.combining(c)).replace('_', '-')
+    language = re.search(r'(?:^|[\s_\[(\-])(fr|en|mul)(?=[\s_\])\.\-]|$)', normalized)
+    if re.match(r'^(weekly|hebdo)\b', normalized):
+        weekly = re.fullmatch(r'(?:weekly|hebdo)[ -]+(20\d{2}-\d{2}-\d{2})(?:[ -]+\[(?:fr|en|mul)\])?\.pdf', normalized)
+        if not weekly:
+            raise ValueError(f'Use Weekly YYYY-MM-DD.pdf or Hebdo YYYY-MM-DD.pdf: {name}')
+        try:
+            published = date.fromisoformat(weekly[1])
+        except ValueError as error:
+            raise ValueError(f'Invalid weekly newsletter date: {name}') from error
+        return dict(date=published.isoformat(), weekly=True, issue=None,
+                    language=language[1] if language else default_language)
     year = re.search(r'\b(20\d{2})\b', normalized)
     span = MONTH_SPAN.search(normalized)
     month = MONTH_NUMBER[span[1]] if span else None
@@ -129,7 +139,6 @@ def issue_metadata(name, default_language):
     if not year or not month:
         raise ValueError(f'Use a month and year in the newsletter filename: {name}')
     issue = re.search(r'\bnl\s*(\d+)\b', normalized)
-    language = re.search(r'(?:^|[\s_\[(\-])(fr|en|mul)(?=[\s_\])\.\-]|$)', normalized)
     metadata = dict(date=date(int(year[1]), month, 1).isoformat(), issue=int(issue[1]) if issue else None,
                     language=language[1] if language else default_language)
     if span and span[2]:
@@ -148,27 +157,16 @@ def atomic_json(path, value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cache-dir', type=Path, default=ROOT / '.cache/newsletters')
+    parser.add_argument('--refresh', action='store_true', help='Check PDF bytes even if Drive metadata is unchanged')
     args = parser.parse_args()
     config = json.loads((ROOT / 'config/newsletters.json').read_text())
     excluded = set(config['excluded_file_ids'])
-    files, visited, queue = {}, set(), [config['folder_id']]
-    while queue:
-        folder = queue.pop()
-        if folder in visited:
-            continue
-        if not ID.fullmatch(folder) or len(visited) >= 100:
-            raise ValueError('Invalid or unexpectedly large folder tree.')
-        visited.add(folder)
-        html = fetch(f'https://drive.google.com/drive/folders/{folder}').decode('utf-8')
-        for item in parse_folder(html, folder):
-            if item['id'] in excluded:
-                continue
-            if item['mime'] == FOLDER:
-                queue.append(item['id'])
-            elif item['mime'] == PDF:
-                files[item['id']] = item
-            else:
-                print(f"Skipping non-PDF: {item['name']}")
+    folder = config['folder_id']
+    if not ID.fullmatch(folder):
+        raise ValueError('Invalid public folder ID.')
+    html = fetch(f'https://drive.google.com/drive/folders/{folder}').decode('utf-8')
+    files = {item['id']: item for item in parse_folder(html, folder)
+             if item['mime'] == PDF and item['id'] not in excluded}
     if not files:
         raise ValueError('No public newsletter PDFs found; refusing to replace the catalogue.')
 
@@ -177,23 +175,19 @@ def main():
     catalogue_path = ROOT / 'data/newsletters.json'
     previous = json.loads(catalogue_path.read_text()) if catalogue_path.exists() else []
     previous = {item['id']: item for item in previous}
-    # Cache the archive too: a scheduled build starts from a clean checkout.
-    archive_path = cache / 'catalogue.json'
-    archive = json.loads(archive_path.read_text()) if archive_path.exists() else []
-    previous = {**previous, **{item['id']: item for item in archive}}
     source_texts = json.loads((ROOT / 'data/pdf_text.json').read_text())
-    for file_id, item in previous.items():
-        if file_id not in files and file_id not in excluded:
-            print(f"Retaining archived newsletter: {item['name']}")
-            files[file_id] = dict(id=file_id, name=item['name'], modified=item['modified'], archived=True)
 
     def prepare(item):
         file_id = item['id']
         metadata = issue_metadata(item['name'], config['default_language'])
         old = previous.get(file_id, {})
         stem = f"{metadata['date'][5:7]}-nl{metadata['issue']}" if metadata['issue'] else metadata['date'][:7]
+        if metadata.get('weekly'):
+            stem = 'weekly-' + metadata['date']
         url = old.get('url') or f"/{metadata['language']}/documents/newsletters/{metadata['date'][:4]}/{stem}-{file_id[:8]}.pdf"
         title = 'Newsletter · ' + metadata['date'][:7]
+        if metadata.get('weekly'):
+            title = 'Weekly newsletter · ' + metadata['date']
         if 'end_month' in metadata:
             title += f"–{metadata['date'][:4]}-{metadata['end_month']:02d}"
         if metadata['issue']:
@@ -202,12 +196,18 @@ def main():
         state_path = cache / (file_id + '.json')
         state = json.loads(state_path.read_text()) if state_path.exists() else {}
         digest = hashlib.sha256(pdf.read_bytes()).hexdigest() if pdf.exists() else None
-        if not digest or state.get('modified') != item['modified'] or state.get('sha256') != digest:
-            source = ROOT / 'static' / url.lstrip('/')
-            if source.exists() and old.get('modified') == item['modified'] and hashlib.sha256(source.read_bytes()).hexdigest() == source_texts.get(url, {}).get('sha256'):
+
+        def unchanged(info, path):
+            return (not args.refresh and path.exists() and info.get('modified') == item['modified']
+                    and (not item['size'] or path.stat().st_size == int(item['size'])))
+
+        source = ROOT / 'static' / url.lstrip('/')
+        source_digest = source_texts.get(url, {}).get('sha256')
+        # A restored Actions cache can predate a correction with the same timestamp.
+        use_source = unchanged(old, source)
+        if not unchanged(state, pdf) or state.get('sha256') != digest or (use_source and digest != source_digest):
+            if use_source and hashlib.sha256(source.read_bytes()).hexdigest() == source_digest:
                 data = source.read_bytes()
-            elif item.get('archived'):
-                raise ValueError(f"Archived issue missing from cache and source: {item['name']}")
             else:
                 print(f"Downloading {item['name']}", flush=True)
                 data = download(file_id)
@@ -250,7 +250,7 @@ def main():
     # Nothing in the website changes until every public file validates/extracts.
     documents = json.loads((ROOT / 'data/documents.json').read_text())
     documents = [d for d in documents if d.get('source') != 'newsletter']
-    texts = json.loads((ROOT / 'data/pdf_text.json').read_text())
+    texts = source_texts
     old_urls = {r['url'] for r in previous.values()}
     for url in old_urls:
         texts.pop(url, None)
@@ -266,11 +266,21 @@ def main():
         texts[document['url']] = text
         records.append(record)
     records.sort(key=lambda r: (r['date'], r['issue'] or 0, r['id']), reverse=True)
+    # Only remove files owned by previously published issues after a valid sync.
+    published = {r[key] for r in records for key in ('url', 'thumbnail')}
+    for file_id in previous.keys() - files.keys():
+        old = previous[file_id]
+        for key, pattern in [('url', r'/(?:en|fr|mul)/documents/newsletters/\d{4}/[\w-]+\.pdf'),
+                             ('thumbnail', r'/images/newsletters/[\w-]+\.jpg')]:
+            if old[key] not in published and re.fullmatch(pattern, old[key]):
+                (ROOT / 'static' / old[key].lstrip('/')).unlink(missing_ok=True)
+        if ID.fullmatch(file_id):
+            for suffix in ('.pdf', '.jpg', '.json'):
+                (cache / (file_id + suffix)).unlink(missing_ok=True)
     atomic_json(ROOT / 'data/documents.json', documents)
     atomic_json(ROOT / 'data/pdf_text.json', texts)
     atomic_json(catalogue_path, records)
-    atomic_json(archive_path, records)
-    print(f'Imported {len(records)} newsletters from {len(visited)} public folders.')
+    print(f'Imported {len(records)} newsletters from Public.')
 
 
 if __name__ == '__main__':

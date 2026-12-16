@@ -120,27 +120,34 @@ ranking within each group. The 12-result display limit applies after this orderi
 
 ## Newsletters from public Google Drive
 
-Staff continue to upload final PDF newsletters to the public folder configured in
-`config/newsletters.json`. No Google API key, account cookies or login is used.
-Only PDFs listed in this folder (and public child folders) are imported. Shortcuts,
-Google Docs and unrelated Drive files are skipped. Keep drafts in a separate folder.
+Upload only finished issues to the **Public** folder configured in
+`config/newsletters.json`. The importer reads PDFs directly in that folder.
+It ignores subfolders, shortcuts and non-PDF files. Keep drafts and the private
+**Archive** outside Public. Keep fewer than 50 items in Public so Drive returns
+a complete listing.
 
-Use filenames such as `NL9 Octobre 2026.pdf`, `NL10 November 2026.pdf`, or
-`2027-02.pdf`. For a combined issue within one year, use
-`NL10 November - December 2026.pdf` or `NL10 Novembre–Décembre 2026.pdf`.
-Both months appear on the site. The first month determines the archive order.
-French and English month names, accents and decomposed accents are supported.
-The issue date comes from the filename, never the upload date. Current
-newsletters contain French and English, so the default language is `mul`; append
-`[FR]` or `[EN]` to a filename for a single-language issue. PDFs are published under
-`/{language}/documents/newsletters/{year}/`. Year subfolders are discovered
-recursively. Each folder must contain fewer than 50 items; larger/paginated listings
-fail explicitly rather than silently omitting files.
+- Weekly issues use the publication date, for example `Weekly 2027-02-05.pdf`
+  or `Hebdo 2027-02-05.pdf`.
+- Monthly issues use `NL9 Octobre 2026.pdf`, `NL10 November 2026.pdf` or
+  `2027-02.pdf`. For a combined issue within one year, use
+  `NL10 November - December 2026.pdf` or `NL10 Novembre–Décembre 2026.pdf`.
+
+The timeline shows the newest issue first. Monthly issues sort on the first
+day of the first month. Both months appear for combined issues. The default
+language is bilingual. Append `[FR]` or `[EN]` before `.pdf` for a single language.
+
+To correct an issue, upload a new version of the same Drive file to preserve its
+website URL. Alternatively, replace it with a new file and move the old one out
+of Public. Leave only one copy in Public. The new file gets its own URL.
+Scheduled and manual runs use `--refresh` to download all public PDFs and check
+their content hashes even when the file size and timestamp are unchanged.
+Push builds use Drive modification times and sizes to reuse unchanged PDFs.
+Changed content regenerates the preview image and searchable text.
 
 Run locally after installing the PDF tools described above:
 
 ```sh
-python3 scripts/sync_newsletters.py
+python3 scripts/sync_newsletters.py --refresh
 python3 scripts/index_pdfs.py --check
 python3 scripts/test_newsletters.py
 ```
@@ -161,12 +168,12 @@ same repository using `github-actions[bot]`. Those token-authenticated commits d
 not start another run; the current run deploys the validated build. A concurrent
 source push makes the archive push fail safely; rerun on the newer source.
 
-Previously imported issues remain in the website archive even if removed from
-Drive, including if the Actions cache is evicted. To deliberately withdraw an
-issue, put its full Drive file ID in `excluded_file_ids` in
-`config/newsletters.json`. This removes it from the timeline and search; existing
-PDF URLs remain available. For a legal/privacy removal, remove the source PDF and
-thumbnail as well, then rebuild/deploy.
+Moving an issue out of Public removes it from the timeline, search, and
+published PDF and thumbnail files on the next successful sync. You can also
+exclude a Drive ID in `excluded_file_ids`. An empty or incomplete listing
+stops publication to protect against accidental removal of the whole collection.
+Previously published content can remain in Git history, caches and downloaded
+copies. Only publish files suitable for permanent public access.
 
 Drive's public page format is undocumented. If it changes, update `parse_folder()`
 in `scripts/sync_newsletters.py`; the parser and download-confirmation logic have

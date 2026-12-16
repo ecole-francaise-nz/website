@@ -69,7 +69,12 @@ jobs:
           restore-keys: newsletters-v1-
       - name: Import public newsletters and check PDF search cache
         run: |
-          python3 scripts/sync_newsletters.py
+          # Check the actual PDF bytes on scheduled and manual runs, even if staff preserved file timestamps.
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            python3 scripts/sync_newsletters.py
+          else
+            python3 scripts/sync_newsletters.py --refresh
+          fi
           python3 scripts/index_pdfs.py --check
       - name: Build with Hugo
         env:

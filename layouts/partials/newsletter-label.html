@@ -1,0 +1,6 @@
+{{- if .record.weekly -}}
+  {{- if .fr }}Hebdomadaire{{ else }}Weekly{{ end -}}
+{{- else -}}
+  {{- if .fr }}Mensuelle{{ else }}Monthly{{ end -}}
+  {{- with .record.issue }} · {{ if $.fr }}Numéro{{ else }}Issue{{ end }} {{ . }}{{ end -}}
+{{- end -}}
