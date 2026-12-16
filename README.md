@@ -126,8 +126,11 @@ Only PDFs listed in this folder (and public child folders) are imported. Shortcu
 Google Docs and unrelated Drive files are skipped. Keep drafts in a separate folder.
 
 Use filenames such as `NL9 Octobre 2026.pdf`, `NL10 November 2026.pdf`, or
-`2027-02.pdf`. French and English month names, accents and decomposed accents are
-supported. The issue date comes from the filename, never the upload date. Current
+`2027-02.pdf`. For a combined issue within one year, use
+`NL10 November - December 2026.pdf` or `NL10 Novembre–Décembre 2026.pdf`.
+Both months appear on the site. The first month determines the archive order.
+French and English month names, accents and decomposed accents are supported.
+The issue date comes from the filename, never the upload date. Current
 newsletters contain French and English, so the default language is `mul`; append
 `[FR]` or `[EN]` to a filename for a single-language issue. PDFs are published under
 `/{language}/documents/newsletters/{year}/`. Year subfolders are discovered

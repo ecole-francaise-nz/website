@@ -29,11 +29,11 @@
 </div>
 {{ $issues := hugo.Data.newsletters | default slice }}
 {{ with $issues }}
-  {{ $latest := index . 0 }}{{ $date := time.AsTime $latest.date }}
+  {{ $latest := index . 0 }}
   <section class="newsletter-feature" aria-labelledby="latest-newsletter">
     <a class="newsletter-cover" href="{{ $latest.url }}" aria-label="{{ if $fr }}Lire la dernière lettre d’information{{ else }}Read the latest newsletter{{ end }}"><img src="{{ $latest.thumbnail }}" alt="{{ if $fr }}Première page de la lettre d’information{{ else }}Newsletter front page{{ end }}" width="566" height="800" fetchpriority="high"></a>
     <div class="newsletter-feature-copy"><p class="eyebrow">{{ if $fr }}La dernière édition{{ else }}The latest edition{{ end }}</p>
-      <h2 id="latest-newsletter">{{ index $months (sub (int $date.Month) 1) }} {{ $date.Year }}</h2>
+      <h2 id="latest-newsletter">{{ partial "newsletter-date.html" (dict "months" $months "record" $latest) }}</h2>
       <p>{{ if $latest.issue }}{{ if $fr }}Numéro{{ else }}Issue{{ end }} {{ $latest.issue }} · {{ end }}{{ $latest.pages }} pages · PDF · {{ printf "%.1f" (div (float $latest.bytes) 1048576) }} MB</p>
       <p>{{ if $fr }}Un regard sur les apprentissages, les projets et la vie de l’école. Installez-vous et feuilletez notre dernière gazette.{{ else }}A window into learning, projects and life at school. Settle in and explore our latest newsletter.{{ end }}</p>
       <a class="button" href="{{ $latest.url }}">{{ if $fr }}Lire la gazette{{ else }}Read the newsletter{{ end }} <span aria-hidden="true">→</span></a>
@@ -43,12 +43,12 @@
   <nav class="newsletter-years" aria-label="{{ if $fr }}Archives par année{{ else }}Archive by year{{ end }}"><span>{{ if $fr }}Les archives{{ else }}The archive{{ end }}</span>{{ $year := "" }}{{ range . }}{{ $current := substr .date 0 4 }}{{ if ne $year $current }}<a href="#year-{{ $current }}">{{ $current }}</a>{{ $year = $current }}{{ end }}{{ end }}</nav>
   <div class="newsletter-timeline">
   {{ $year := "" }}{{ range . }}
-    {{ $date := time.AsTime .date }}{{ $current := printf "%d" $date.Year }}
+    {{ $current := substr .date 0 4 }}
     {{ if ne $year $current }}{{ if $year }}</div></section>{{ end }}<section class="newsletter-year" aria-labelledby="year-{{ $current }}"><h2 id="year-{{ $current }}">{{ $current }}</h2><div class="newsletter-issues">{{ $year = $current }}{{ end }}
     <article class="newsletter-issue">
       <a class="newsletter-thumb" href="{{ .url }}" tabindex="-1" aria-hidden="true"><img src="{{ .thumbnail }}" alt="" loading="lazy" width="170" height="240"></a>
       <div><p class="eyebrow">{{ if .issue }}{{ if $fr }}Numéro{{ else }}Issue{{ end }} {{ .issue }}{{ else }}{{ if $fr }}Lettre d’information{{ else }}Newsletter{{ end }}{{ end }}</p>
-      <h3><a href="{{ .url }}">{{ index $months (sub (int $date.Month) 1) }} {{ $date.Year }}</a></h3>
+      <h3><a href="{{ .url }}">{{ partial "newsletter-date.html" (dict "months" $months "record" .) }}</a></h3>
       <p class="newsletter-meta">PDF · {{ .pages }} pages · {{ printf "%.1f" (div (float .bytes) 1048576) }} MB{{ if eq .language "mul" }} · {{ if $fr }}Français et anglais{{ else }}French & English{{ end }}{{ else if eq .language "fr" }} · {{ if $fr }}Français{{ else }}French{{ end }}{{ else }} · {{ if $fr }}Anglais{{ else }}English{{ end }}{{ end }}</p>
       <a class="text-link" href="{{ .url }}">{{ if $fr }}Lire cette édition{{ else }}Read this edition{{ end }} →</a></div>
     </article>

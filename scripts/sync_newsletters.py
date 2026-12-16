@@ -35,6 +35,9 @@ MONTHS = [
     ('august', 'aout'), ('september', 'septembre'), ('october', 'octobre'),
     ('november', 'novembre'), ('december', 'decembre'),
 ]
+MONTH_NUMBER = {name: i for i, names in enumerate(MONTHS, 1) for name in names}
+MONTH_NAME = r'\b(' + '|'.join(MONTH_NUMBER) + r')\b'
+MONTH_SPAN = re.compile(MONTH_NAME + r'(?:\s*[-–—]\s*' + MONTH_NAME + r')?')
 
 
 def parse_folder(html, folder_id):
@@ -118,7 +121,8 @@ def download(file_id):
 def issue_metadata(name, default_language):
     normalized = ''.join(c for c in unicodedata.normalize('NFKD', name.lower()) if not unicodedata.combining(c)).replace('_', '-')
     year = re.search(r'\b(20\d{2})\b', normalized)
-    month = next((i for i, names in enumerate(MONTHS, 1) if any(re.search(r'\b' + n + r'\b', normalized) for n in names)), None)
+    span = MONTH_SPAN.search(normalized)
+    month = MONTH_NUMBER[span[1]] if span else None
     numeric = re.search(r'\b20\d{2}[-_](0[1-9]|1[0-2])\b', normalized)
     if not month and numeric:
         month = int(numeric[1])
@@ -126,8 +130,13 @@ def issue_metadata(name, default_language):
         raise ValueError(f'Use a month and year in the newsletter filename: {name}')
     issue = re.search(r'\bnl\s*(\d+)\b', normalized)
     language = re.search(r'(?:^|[\s_\[(\-])(fr|en|mul)(?=[\s_\])\.\-]|$)', normalized)
-    return dict(date=date(int(year[1]), month, 1).isoformat(), issue=int(issue[1]) if issue else None,
-                language=language[1] if language else default_language)
+    metadata = dict(date=date(int(year[1]), month, 1).isoformat(), issue=int(issue[1]) if issue else None,
+                    language=language[1] if language else default_language)
+    if span and span[2]:
+        end_month = MONTH_NUMBER[span[2]]
+        if end_month > month:
+            metadata['end_month'] = end_month
+    return metadata
 
 
 def atomic_json(path, value):
@@ -185,6 +194,8 @@ def main():
         stem = f"{metadata['date'][5:7]}-nl{metadata['issue']}" if metadata['issue'] else metadata['date'][:7]
         url = old.get('url') or f"/{metadata['language']}/documents/newsletters/{metadata['date'][:4]}/{stem}-{file_id[:8]}.pdf"
         title = 'Newsletter · ' + metadata['date'][:7]
+        if 'end_month' in metadata:
+            title += f"–{metadata['date'][:4]}-{metadata['end_month']:02d}"
         if metadata['issue']:
             title += f" · #{metadata['issue']}"
         pdf = cache / (file_id + '.pdf')

@@ -25,6 +25,13 @@ def folder_html(items, token=None):
 
 
 class NewsletterTests(unittest.TestCase):
+    def test_combined_issues_keep_the_first_month_for_sorting(self):
+        for name in ['NL10 November - December 2026.pdf', 'NL10 Novembre–Décembre 2026.pdf']:
+            self.assertEqual(sync.issue_metadata(name, 'mul'),
+                             dict(date='2026-11-01', end_month=12, issue=10, language='mul'))
+        self.assertEqual(sync.issue_metadata('NL1 Février-Mars 2027 [FR].pdf', 'mul'),
+                         dict(date='2027-02-01', end_month=3, issue=1, language='fr'))
+
     def test_public_listing_and_issue_dates(self):
         name = 'NL1 Fe\u0301vrier 2026.pdf'
         item = sync.parse_folder(folder_html([dict(id=FILE, name=name)]), FOLDER)[0]

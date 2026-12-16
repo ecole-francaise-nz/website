@@ -1,0 +1,6 @@
+{{- $date := time.AsTime .record.date -}}
+{{- $label := index .months (sub (int $date.Month) 1) -}}
+{{- with .record.end_month -}}
+  {{- $label = printf "%s–%s" $label (index $.months (sub (int .) 1)) -}}
+{{- end -}}
+{{- return (printf "%s %d" $label $date.Year) -}}

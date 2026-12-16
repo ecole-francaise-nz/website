@@ -10,6 +10,10 @@ with tempfile.TemporaryDirectory(prefix='efia-search-test-') as directory:
     site = Path(directory)
     for folder in ['assets', 'config', 'content', 'data', 'layouts', 'static']:
         shutil.copytree(ROOT / folder, site / folder)
+    catalogue = site / 'data/newsletters.json'
+    issues = json.loads(catalogue.read_text())
+    issues[0].update(date='2027-07-01', end_month=8)
+    catalogue.write_text(json.dumps(issues))
     def page(language, name, body):
         (site / 'content' / language / (name + '.md')).write_text('+++\ntitle = "' + name + '"\n+++\n' + body)
     page('en', 'search-test-english', 'English-only searchable fixture.')
@@ -45,6 +49,10 @@ with tempfile.TemporaryDirectory(prefix='efia-search-test-') as directory:
     for index, url in [(en, '/school-life/news/'), (fr, '/fr/school-life/news/')]:
         news = next(p for p in index if p['url'] == url)
         html = (site / 'public' / url.lstrip('/') / 'index.html').read_text()
+        label = 'Juillet–Août 2027' if url.startswith('/fr/') else 'July–August 2027'
+        # The featured issue and the archive link should both show the full range.
+        assert html.count(label) == 2
+        assert sum(p['text'] == label for p in news['passages']) == 2
         for network in ['Facebook', 'Instagram', 'LinkedIn', 'RedNote', 'YouTube']:
             hits = [p for p in news['passages'] if network in p['text']]
             assert hits, f'{network} missing from {url} search passages'
