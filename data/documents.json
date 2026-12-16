@@ -524,5 +524,25 @@
     "title": "Newsletter · 2026-09 · #8",
     "sha256": "e5b5d013fd12ae128bc6e121533f627ffc82408431f21f652c81f79c43a06da2",
     "source": "newsletter"
+  },
+  {
+    "url": "/mul/documents/newsletters/2026/10-nl9-1gC-EgOO.pdf",
+    "legacy": "/mul/documents/newsletters/2026/10-nl9-1gC-EgOO.pdf",
+    "aliases": [],
+    "language": "mul",
+    "category": "newsletters",
+    "title": "Newsletter · 2026-10 · #9",
+    "sha256": "1b9bb26785987c6b8721a9884ea6cf9e69549b4c7d485e5f439201ef08a3dea2",
+    "source": "newsletter"
+  },
+  {
+    "url": "/mul/documents/newsletters/2026/11-nl10-1Ofsas42.pdf",
+    "legacy": "/mul/documents/newsletters/2026/11-nl10-1Ofsas42.pdf",
+    "aliases": [],
+    "language": "mul",
+    "category": "newsletters",
+    "title": "Newsletter · 2026-11 · #10",
+    "sha256": "ed982c85980f7400c032d48b7ec62139e9f0b545d1e7b60f37634293c76de24c",
+    "source": "newsletter"
   }
 ]
