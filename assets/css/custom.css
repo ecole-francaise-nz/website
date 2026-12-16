@@ -1459,6 +1459,49 @@ details[open] summary {
   background:#f4f4ec;
 }
 
+.calendar-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.65rem;
+  margin-bottom:.5rem;
+}
+
+.calendar-actions a,.calendar-actions button {
+  background:transparent;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:.7rem 1rem;
+  color:var(--blue);
+  font-size:.93rem;
+  font-weight:600;
+  text-decoration:none;
+  text-align:left;
+}
+
+.calendar-actions :is(a,button):hover {
+  border-color:var(--blue);
+  background:#e9ecf4;
+}
+
+.calendar-subscription details {
+  font-size:.95rem;
+}
+
+#calendar-url {
+  display:block;
+  width:100%;
+  margin:.25rem 0 1rem;
+  border:1px solid var(--muted);
+  border-radius:var(--radius);
+  padding:.5rem .75rem;
+  font-size:1rem;
+}
+
+#calendar-status {
+  font-weight:600;
+  color:var(--navy);
+}
+
 .calendar-block {
   margin-top:3rem;
 }
@@ -1494,14 +1537,7 @@ details[open] summary {
   color:#24583d;
 }
 
-.calendar-heading {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:1rem;
-}
-
-.calendar-heading h2 {
+.calendar-block h2 {
   margin:0;
 }
 
@@ -1992,8 +2028,7 @@ details[open] summary {
   .faq-item summary {
     font-size:.95rem;
   }
-  .calendar-heading {
-    align-items:start;
+  .calendar-actions {
     flex-direction:column;
   }
   .calendar-table {

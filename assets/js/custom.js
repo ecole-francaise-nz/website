@@ -128,6 +128,24 @@
     });
     questions.forEach(item => item.addEventListener('toggle', update));
   }
+  const calendarCopy = document.getElementById('calendar-copy');
+  if (calendarCopy) {
+    const url = document.getElementById('calendar-url');
+    const status = document.getElementById('calendar-status');
+    calendarCopy.hidden = false;
+    calendarCopy.addEventListener('click', async () => {
+      url.closest('details').open = true;
+      status.textContent = '';
+      try {
+        await navigator.clipboard.writeText(url.value);
+        status.textContent = calendarCopy.dataset.success;
+      } catch {
+        url.focus();
+        url.select();
+        status.textContent = calendarCopy.dataset.fallback;
+      }
+    });
+  }
   const localDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
   const part = type => localDate.find(item => item.type === type).value;
   const today = `${part('year')}-${part('month')}-${part('day')}`;

@@ -1,7 +1,10 @@
 # École Française Internationale Auckland
 
 Bilingual Hugo website for [ecole-francaise.nz](https://ecole-francaise.nz/).
-Requires Hugo Extended 0.165.0 (the same version used by GitHub Pages).
+GitHub Pages builds with Hugo Extended 0.165.0. For local builds with
+[Hugo 0.170 or later](https://gohugo.io/installation/macos/#editions),
+install [Dart Sass](https://gohugo.io/functions/css/sass/#dart-sass) to compile
+the theme. On macOS with Homebrew, run `brew install dart-sass` once.
 
 ## Preview
 
@@ -33,10 +36,11 @@ heading requirements for redirect pages. It does not crawl external services.
 - Uniform/campus photos, staff introductions and FAQ answers: their bilingual
   content files. FAQ answers remain in the HTML behind native disclosure controls; galleries also work as ordinary image links without JS.
 - Shared interface translations: `data/interface.json`.
-- Calendar dates: the English/French term-date content files and the matching
-  downloadable files in `static/calendars/`. Keep both languages and downloads
-  in sync when updating dates. Calendar event end dates are exclusive, so they
-  are one day after the final date displayed on the page.
+- Keep term dates, holidays and closures in sync in the English and French
+  term-date content files. Maintain the full event list in Google Calendar.
+  Both languages use the same public Google Calendar ID in
+  `layouts/partials/design/calendar.html` for Google, Apple and iCal subscriptions.
+  Keep the same calendar from year to year so existing subscriptions stay active.
 
 Existing page URLs remain available. New overview pages group admissions,
 parent information, governance, community and enrichment without moving the
